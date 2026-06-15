@@ -1,0 +1,18 @@
+{
+  "docFileName": "项目功能.md",
+  "zoomSectionTemplate": "- 预览界面提供固定倍率选择：**{levels}**\n- 通过 CameraX `CameraControl.setZoomRatio()` 切换数码变焦\n- 超出设备最大倍率时自动钳制，并提示用户\n- 当前所选倍率写入 JSON 字段 `zoomRatio`",
+  "versionSectionTemplate": "- **应用名称**：IMU_Cam\n- **包名**：`com.example.imu_cam`\n- **版本号**：{version}（来自 `app/build.gradle.kts`）\n- **文档同步**：由 `.cursor/hooks/sync-project-doc.ps1` 在代码变更后自动更新",
+  "purposeByPattern": [
+    { "pattern": "ImuCamApplication\\.kt$", "label": "Application 入口" },
+    { "pattern": "MainActivity\\.kt$", "label": "主界面 / 三 Tab 导航" },
+    { "pattern": "camera/CameraZoomLevels\\.kt$", "label": "固定变焦倍率配置（文档同步源）" },
+    { "pattern": "ui/camera/", "label": "拍照页" },
+    { "pattern": "ui/gallery/", "label": "图库" },
+    { "pattern": "ui/settings/", "label": "设置" },
+    { "pattern": "sensor/", "label": "IMU / GPS 采集" },
+    { "pattern": "storage/", "label": "JPG + JSON 落盘" },
+    { "pattern": "rtk/", "label": "RTK 蓝牙 / NTRIP" },
+    { "pattern": "model/", "label": "JSON 数据模型" }
+  ],
+  "defaultPurpose": "实现文件"
+}
