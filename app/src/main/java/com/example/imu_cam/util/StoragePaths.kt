@@ -34,6 +34,12 @@ object StoragePaths {
         return dir
     }
 
+    fun rawLogsDirectory(context: Context): File {
+        val dir = File(captureDirectory(context), "raw_logs")
+        ensureWritable(dir)
+        return dir
+    }
+
     private fun ensureWritable(dir: File): Boolean {
         return try {
             if (!dir.exists()) {
