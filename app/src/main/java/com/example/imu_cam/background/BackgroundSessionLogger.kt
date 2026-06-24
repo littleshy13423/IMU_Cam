@@ -74,6 +74,7 @@ class BackgroundSessionLogger(
             rtkConnected = app.h11Connection.state.value.isConnected,
         )
         File(dir, "session.json").writeText(gson.toJson(sessionInfo))
+        writeTimeSync(dir, app)
 
         sensorData.addImuSampleListener(imuListener)
         sensorData.addRotationMatrixListener(matrixListener)
@@ -106,6 +107,7 @@ class BackgroundSessionLogger(
                     infoFile.writeText(gson.toJson(updated))
                 }
             }
+            writeTimeSync(dir, context.applicationContext as ImuCamApplication)
         }
 
         closeWriter(imuWriter)
@@ -122,6 +124,22 @@ class BackgroundSessionLogger(
 
     fun lineCounts(): Triple<Long, Long, Long> {
         return Triple(imuLineCount.get(), gpsLineCount.get(), nmeaLineCount.get())
+    }
+
+    private fun writeTimeSync(dir: File, app: ImuCamApplication) {
+        val state = app.timeSyncTracker.state()
+        val json = gson.toJson(mapOf(
+            "wallTimeMs" to System.currentTimeMillis(),
+            "offsetMs" to state.offsetMs,
+            "quality" to state.quality.name,
+            "iqrMs" to state.iqrMs,
+            "sampleCount" to state.sampleCount,
+        ))
+        val stable = File(dir, "time_sync.json")
+        val tmp = File(dir, "time_sync.json.tmp")
+        tmp.writeText(json)
+        if (stable.exists()) stable.delete()
+        tmp.renameTo(stable)
     }
 
     private fun startNmeaListener() {
