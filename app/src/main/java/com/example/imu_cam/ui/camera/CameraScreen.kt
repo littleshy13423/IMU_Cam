@@ -226,20 +226,10 @@ private fun StatusPanel(state: CameraUiState) {
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
-                text = buildString {
-                    append("内置方向: ${state.builtinHeading}")
-                    state.externalHeading?.let { append("  │ 外部方向: $it") }
-                },
+                text = "内置方向: ${state.builtinHeading}",
                 color = Color.White,
                 style = MaterialTheme.typography.bodySmall,
             )
-            state.rtkState?.let { rtkState ->
-                Text(
-                    text = "数据状态: $rtkState",
-                    color = if (rtkState == "浮点解") Color.Yellow else Color.White,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
         }
     }
 }
