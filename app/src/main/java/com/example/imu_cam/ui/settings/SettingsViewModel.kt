@@ -6,8 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.imu_cam.BuildConfig
 import com.example.imu_cam.background.BackgroundRecordingController
-import com.example.imu_cam.rtk.RtkBluetoothManager
-import com.example.imu_cam.rtk.RtkDataManager
+import com.example.imu_cam.rtk.H11RawConnection
 import com.example.imu_cam.storage.CaptureRepository
 import com.example.imu_cam.util.StoragePaths
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,13 +32,12 @@ data class SettingsUiState(
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = CaptureRepository(application)
-    private val rtkData = RtkDataManager.getInstance()
-    private val bluetoothManager = RtkBluetoothManager(application)
+    private val h11Connection = H11RawConnection(application)
 
     private val _uiState = MutableStateFlow(
         SettingsUiState(
             storagePath = repository.storagePath(),
-            rtkStatus = rtkData.connectionMessage,
+            rtkStatus = h11Connection.state.value.connectionMessage,
             backgroundExportsPath = StoragePaths.backgroundExportsDirectory(application).absolutePath,
         ),
     )
@@ -48,18 +46,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     init {
         refreshDevices()
         viewModelScope.launch {
-            bluetoothManager.isConnected.collect { connected ->
+            h11Connection.state.collect { s ->
                 _uiState.update {
                     it.copy(
-                        isConnected = connected,
-                        rtkStatus = rtkData.connectionMessage,
+                        isConnected = s.isConnected,
+                        rtkStatus = s.connectionMessage,
                     )
                 }
-            }
-        }
-        viewModelScope.launch {
-            bluetoothManager.pairedDevices.collect { devices ->
-                _uiState.update { it.copy(pairedDevices = devices) }
             }
         }
         viewModelScope.launch {
@@ -78,19 +71,17 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun refreshDevices() {
-        viewModelScope.launch {
-            val devices = bluetoothManager.refreshPairedDevices()
-            _uiState.update { it.copy(pairedDevices = devices) }
-        }
+        val devices = h11Connection.refreshPairedDevices()
+        _uiState.update { it.copy(pairedDevices = devices) }
     }
 
     fun connect(device: BluetoothDevice) {
-        bluetoothManager.connect(device)
+        h11Connection.connect(device)
     }
 
     fun disconnect() {
-        bluetoothManager.disconnect()
-        _uiState.update { it.copy(rtkStatus = rtkData.connectionMessage, isConnected = false) }
+        h11Connection.disconnect()
+        _uiState.update { it.copy(rtkStatus = "未连接", isConnected = false) }
     }
 
     fun setBackgroundRecordingEnabled(enabled: Boolean) {
