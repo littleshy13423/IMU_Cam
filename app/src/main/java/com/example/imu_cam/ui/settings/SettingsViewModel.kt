@@ -123,4 +123,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun versionName(): String = BuildConfig.VERSION_NAME
+
+    override fun onCleared() {
+        super.onCleared()
+        h11Connection.cancel()
+    }
 }

@@ -94,13 +94,13 @@ class TimeSyncTracker {
     fun isReady(): Boolean = currentQuality >= Quality.GOOD
 
     private fun recompute() {
-        if (samples.isEmpty()) {
+        val sorted = synchronized(samples) { samples.toList() }
+        if (sorted.isEmpty()) {
             currentMedian = 0
             currentIqr = 0
             currentQuality = Quality.STARTING
             return
         }
-        val sorted = synchronized(samples) { samples.sorted() }
         val n = sorted.size
         currentMedian = sorted[n / 2]
         val q1 = sorted[n / 4]

@@ -166,7 +166,6 @@ class H11RawConnection(
     private fun openCsvLog() {
         try {
             val dir = StoragePaths.rawLogsDirectory(context)
-            dir.mkdirs()
             val fileName = "nmea_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.csv"
             csvWriter = File(dir, fileName).bufferedWriter()
             csvWriter?.write("wall_time_ms,nmea_sentence\n")

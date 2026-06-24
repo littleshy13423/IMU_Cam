@@ -11,7 +11,6 @@ class ImuCamApplication : Application() {
     lateinit var phoneGpsTracker: PhoneGpsTracker
         private set
     val timeSyncTracker: TimeSyncTracker = TimeSyncTracker()
-        private set
 
     override fun onCreate() {
         super.onCreate()
