@@ -148,16 +148,19 @@ class BackgroundSessionLogger(
 
     private fun startTimeSyncLog(app: ImuCamApplication) {
         val dir = sessionDir ?: return
+        val sessionStartMs = System.currentTimeMillis()
         timeSyncWriter = openWriter(File(dir, "time_sync.csv"))
         timeSyncWriter?.let { w ->
             synchronized(w) { w.write("wall_time_ms,gps_fix_time_ms,fix_age_ms,clock_error_ms,provider,accuracy_m\n"); w.flush() }
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        var lastLoggedFixMs = 0L
         timeSyncJob = scope.launch {
             try {
                 while (isActive) {
                     val fix = app.phoneGpsTracker.lastFix
-                    if (fix != null) {
+                    if (fix != null && fix.wallTimeMs >= sessionStartMs && fix.wallTimeMs != lastLoggedFixMs) {
+                        lastLoggedFixMs = fix.wallTimeMs
                         timeSyncWriter?.let { w ->
                             synchronized(w) {
                                 w.write("${fix.wallTimeMs},${fix.gpsTimeMs},${fix.fixAgeMs},${fix.clockErrorMs},gps,${fix.accuracyM}\n")
