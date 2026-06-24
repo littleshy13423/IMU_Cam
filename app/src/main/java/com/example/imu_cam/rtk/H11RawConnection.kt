@@ -38,7 +38,7 @@ data class RawConnectionState(
     val deviceAddress: String = "",
     val serialNumber: String = "",
     val nmeaLineCount: Int = 0,
-    val connectionMessage: String = "未接続",
+    val connectionMessage: String = "未连接",
     val errorMessage: String? = null,
 )
 
