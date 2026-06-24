@@ -3,7 +3,6 @@ package com.example.imu_cam.background
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
-import com.example.imu_cam.rtk.RtkDataManager
 import com.example.imu_cam.util.StoragePaths
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,7 +26,6 @@ data class BackgroundRecordingState(
 object BackgroundRecordingController {
 
     private lateinit var appContext: Context
-    private val rtkData = RtkDataManager.getInstance()
 
     private val _state = MutableStateFlow(BackgroundRecordingState())
     val state: StateFlow<BackgroundRecordingState> = _state.asStateFlow()
@@ -42,7 +40,7 @@ object BackgroundRecordingController {
             it.copy(
                 enabled = enabled,
                 sessionPath = BackgroundRecordingPreferences.getActiveSessionDir(appContext),
-                rtkConnected = rtkData.isBluetoothStarted,
+                rtkConnected = false,
             )
         }
         if (enabled) {
@@ -59,7 +57,7 @@ object BackgroundRecordingController {
                 it.copy(
                     enabled = true,
                     startedAtMs = System.currentTimeMillis(),
-                    rtkConnected = rtkData.isBluetoothStarted,
+                    rtkConnected = false,
                 )
             }
         }
@@ -71,7 +69,7 @@ object BackgroundRecordingController {
         _state.update {
             BackgroundRecordingState(
                 enabled = false,
-                rtkConnected = rtkData.isBluetoothStarted,
+                rtkConnected = false,
             )
         }
     }
@@ -83,7 +81,7 @@ object BackgroundRecordingController {
                 enabled = true,
                 sessionPath = sessionDir.absolutePath,
                 startedAtMs = it.startedAtMs ?: System.currentTimeMillis(),
-                rtkConnected = rtkData.isBluetoothStarted,
+                rtkConnected = false,
             )
         }
     }
@@ -92,7 +90,7 @@ object BackgroundRecordingController {
         sessionLogger = null
         if (!BackgroundRecordingPreferences.isEnabled(appContext)) {
             _state.update {
-                BackgroundRecordingState(rtkConnected = rtkData.isBluetoothStarted)
+                BackgroundRecordingState(rtkConnected = false)
             }
         }
     }
@@ -106,7 +104,7 @@ object BackgroundRecordingController {
                 gpsLines = gps,
                 rtkLines = rtk,
                 sessionPath = logger.currentSessionDir()?.absolutePath ?: it.sessionPath,
-                rtkConnected = rtkData.isBluetoothStarted,
+                rtkConnected = false,
             )
         }
     }
