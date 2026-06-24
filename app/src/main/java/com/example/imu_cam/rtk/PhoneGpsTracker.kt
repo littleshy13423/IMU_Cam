@@ -1,0 +1,91 @@
+package com.example.imu_cam.rtk
+
+import android.content.Context
+import android.location.Location
+import android.location.LocationManager
+import android.os.SystemClock
+import android.util.Log
+import java.io.BufferedWriter
+import java.io.File
+import java.io.FileWriter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Tracks phone GPS fix timestamps and calculates clock error vs GPS UTC.
+ * No location data is stored — only timestamps.
+ *
+ * Logs to: {logDir}/phone_gps_yyyyMMdd_HHmmss.csv
+ * Format: wall_time_ms,gps_fix_time_ms,fix_age_ms,clock_error_ms,provider,accuracy_m
+ *
+ * phone_clock_error = wall_time_ms - gps_fix_time_ms - fix_age_ms
+ */
+class PhoneGpsTracker(
+    private val appContext: Context,
+    private val logDir: String,
+    private val onNewFix: ((Long, Long, Long, Float) -> Unit)? = null,
+) {
+    private val TAG = "PhoneGpsTracker"
+    private var fileWriter: BufferedWriter? = null
+    private val fmt = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
+
+    private val locationListener = object : android.location.LocationListener {
+        override fun onLocationChanged(location: Location) {
+            logFix(location)
+        }
+        override fun onProviderDisabled(provider: String) {}
+        override fun onProviderEnabled(provider: String) {}
+        override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+    }
+
+    fun start() {
+        try {
+            File(logDir).mkdirs()
+            val fileName = "phone_gps_${fmt.format(Date())}.csv"
+            fileWriter = File(File(logDir), fileName).bufferedWriter()
+            fileWriter?.write("wall_time_ms,gps_fix_time_ms,fix_age_ms,clock_error_ms,provider,accuracy_m\n")
+            Log.d(TAG, "Logging phone GPS to $fileName")
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to open phone GPS log: ${e.message}")
+        }
+        try {
+            val lm = appContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0L, 0f, locationListener)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Location permission not granted")
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to request location updates: ${e.message}")
+        }
+    }
+
+    fun stop() {
+        try {
+            val lm = appContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            lm.removeUpdates(locationListener)
+        } catch (_: Exception) {}
+        try {
+            fileWriter?.close()
+        } catch (_: Exception) {}
+        fileWriter = null
+    }
+
+    private fun logFix(loc: Location) {
+        val nowWall = System.currentTimeMillis()
+        val nowBoot = SystemClock.elapsedRealtimeNanos()
+        val fixBoot = loc.elapsedRealtimeNanos
+        val fixAgeMs = (nowBoot - fixBoot) / 1_000_000L
+        val clockErrorMs = nowWall - loc.time - fixAgeMs
+        val acc = loc.accuracy
+        val line = "$nowWall,${loc.time},$fixAgeMs,$clockErrorMs,gps,$acc"
+        try {
+            fileWriter?.let { w ->
+                w.write(line)
+                w.write("\n")
+                w.flush()
+            }
+            Log.d(TAG, "PHONE_GPS|${loc.time}|now=${nowWall}|clock_error=${clockErrorMs}ms|acc=${acc}m")
+            onNewFix?.invoke(nowWall, loc.time, fixAgeMs, acc)
+        } catch (_: Exception) {}
+    }
+}
