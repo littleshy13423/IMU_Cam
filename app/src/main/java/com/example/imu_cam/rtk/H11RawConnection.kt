@@ -8,6 +8,7 @@ import android.bluetooth.BluetoothSocket
 import android.content.Context
 import android.util.Log
 import com.example.imu_cam.util.StoragePaths
+import kotlin.jvm.Volatile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -58,9 +59,9 @@ class H11RawConnection(
     private val _rawNmea = MutableSharedFlow<String>(extraBufferCapacity = 64)
     val rawNmea: SharedFlow<String> = _rawNmea.asSharedFlow()
 
-    private var socket: BluetoothSocket? = null
+    @Volatile private var socket: BluetoothSocket? = null
     private var readJob: Job? = null
-    private var csvWriter: BufferedWriter? = null
+    @Volatile private var csvWriter: BufferedWriter? = null
 
     @SuppressLint("MissingPermission")
     fun refreshPairedDevices(): List<BluetoothDevice> {
@@ -73,7 +74,7 @@ class H11RawConnection(
         disconnect()
         scope.launch {
             runCatching {
-                _state.update { it.copy(connectionMessage = "正在接続 ${device.name ?: device.address}...") }
+                _state.update { it.copy(connectionMessage = "正在连接 ${device.name ?: device.address}...") }
                 val adapter = bluetoothAdapter() ?: error("蓝牙不可用")
                 if (!adapter.isEnabled) error("请先开启蓝牙")
                 val sppSocket = device.createRfcommSocketToServiceRecord(SPP_UUID)
@@ -85,7 +86,7 @@ class H11RawConnection(
                         isConnected = true,
                         deviceName = device.name ?: "",
                         deviceAddress = device.address,
-                        connectionMessage = "已接続 ${device.name ?: device.address}",
+                        connectionMessage = "已连接 ${device.name ?: device.address}",
                         nmeaLineCount = 0,
                         errorMessage = null,
                     )
@@ -97,7 +98,7 @@ class H11RawConnection(
                 _state.update {
                     it.copy(
                         isConnected = false,
-                        connectionMessage = "接続失敗: ${error.message}",
+                        connectionMessage = "连接失败: ${error.message}",
                         errorMessage = error.message,
                     )
                 }
@@ -114,12 +115,17 @@ class H11RawConnection(
         _state.update { RawConnectionState() }
     }
 
+    fun cancel() {
+        disconnect()
+        scope.cancel()
+    }
+
     private fun sendInitialCommand(socket: BluetoothSocket) {
         runCatching {
             val cmd = "$DEVICESN_COMMAND\r\n"
             socket.outputStream.write(cmd.toByteArray(Charsets.UTF_8))
             socket.outputStream.flush()
-        }
+        }.onFailure { Log.w(TAG, "Failed to send DEVICESN command: ${it.message}") }
     }
 
     private fun startReadLoop(socket: BluetoothSocket) {
