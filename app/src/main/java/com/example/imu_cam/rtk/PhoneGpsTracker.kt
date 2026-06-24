@@ -21,12 +21,23 @@ import java.util.Locale
  *
  * phone_clock_error = wall_time_ms - gps_fix_time_ms - fix_age_ms
  */
+data class GpsFix(
+    val wallTimeMs: Long,
+    val gpsTimeMs: Long,
+    val fixAgeMs: Long,
+    val clockErrorMs: Long,
+    val accuracyM: Float,
+)
+
 class PhoneGpsTracker(
     private val appContext: Context,
     private val logDir: String,
     private val onNewFix: ((Long, Long, Long, Float) -> Unit)? = null,
 ) {
     private val TAG = "PhoneGpsTracker"
+    @Volatile
+    var lastFix: GpsFix? = null
+        private set
     @Volatile
     private var fileWriter: BufferedWriter? = null
     private val fmt = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
@@ -91,6 +102,7 @@ class PhoneGpsTracker(
                 w.write("\n")
                 w.flush()
             }
+            lastFix = GpsFix(nowWall, loc.time, fixAgeMs, clockErrorMs, acc)
             Log.d(TAG, "PHONE_GPS|${loc.time}|now=${nowWall}|clock_error=${clockErrorMs}ms|acc=${acc}m")
             onNewFix?.invoke(nowWall, loc.time, fixAgeMs, acc)
         } catch (e: Exception) {

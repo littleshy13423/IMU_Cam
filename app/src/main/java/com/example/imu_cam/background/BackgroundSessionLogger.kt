@@ -52,6 +52,8 @@ class BackgroundSessionLogger(
 
     private var nmeaScope: CoroutineScope? = null
     private var nmeaJob: Job? = null
+    private var timeSyncWriter: BufferedWriter? = null
+    private var timeSyncJob: Job? = null
 
     fun startSession(): File {
         stopSession()
@@ -81,6 +83,7 @@ class BackgroundSessionLogger(
         sensorData.addLocationSampleListener(locationListener)
 
         startNmeaListener()
+        startTimeSyncLog(app)
 
         BackgroundRecordingPreferences.setActiveSessionDir(context, dir.absolutePath)
         return dir
@@ -92,6 +95,7 @@ class BackgroundSessionLogger(
         sensorData.removeLocationSampleListener(locationListener)
 
         stopNmeaListener()
+        stopTimeSyncLog()
 
         val dir = sessionDir
         if (dir != null) {
@@ -140,6 +144,40 @@ class BackgroundSessionLogger(
         tmp.writeText(json)
         if (stable.exists()) stable.delete()
         tmp.renameTo(stable)
+    }
+
+    private fun startTimeSyncLog(app: ImuCamApplication) {
+        val dir = sessionDir ?: return
+        timeSyncWriter = openWriter(File(dir, "time_sync.csv"))
+        timeSyncWriter?.let { w ->
+            synchronized(w) { w.write("wall_time_ms,gps_fix_time_ms,fix_age_ms,clock_error_ms,provider,accuracy_m\n"); w.flush() }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        timeSyncJob = scope.launch {
+            try {
+                while (isActive) {
+                    val fix = app.phoneGpsTracker.lastFix
+                    if (fix != null) {
+                        timeSyncWriter?.let { w ->
+                            synchronized(w) {
+                                w.write("${fix.wallTimeMs},${fix.gpsTimeMs},${fix.fixAgeMs},${fix.clockErrorMs},gps,${fix.accuracyM}\n")
+                                w.flush()
+                            }
+                        }
+                    }
+                    kotlinx.coroutines.delay(10_000)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun stopTimeSyncLog() {
+        timeSyncJob?.cancel()
+        timeSyncJob = null
+        closeWriter(timeSyncWriter)
+        timeSyncWriter = null
     }
 
     private fun startNmeaListener() {
