@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -133,15 +134,21 @@ class BackgroundSessionLogger(
         nmeaJob = scope.launch {
             try {
                 app.h11Connection.rawNmea.collect { line ->
-                    val w = nmeaWriter ?: return@collect
-                    synchronized(w) {
-                        w.write("${System.currentTimeMillis()},$line\n")
-                        w.flush()
+                    try {
+                        val w = nmeaWriter ?: return@collect
+                        synchronized(w) {
+                            w.write("${System.currentTimeMillis()},$line\n")
+                            w.flush()
+                        }
+                        nmeaLineCount.incrementAndGet()
+                    } catch (e: Exception) {
+                        android.util.Log.w("BgSessionLogger", "NMEA write failed: ${e.message}")
                     }
-                    nmeaLineCount.incrementAndGet()
                 }
-            } catch (_: Exception) {
-                // Collection cancelled or flow completed
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("BgSessionLogger", "NMEA collection error: ${e.message}")
             }
         }
     }
