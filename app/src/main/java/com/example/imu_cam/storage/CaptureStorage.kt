@@ -6,7 +6,6 @@ import com.example.imu_cam.model.CaptureMetadata
 import com.example.imu_cam.model.LocationInfo
 import com.example.imu_cam.model.RtkInfo
 import com.example.imu_cam.model.SnapshotInfo
-import com.example.imu_cam.rtk.RtkDataManager
 import com.example.imu_cam.sensor.SensorDataManager
 import com.example.imu_cam.util.StoragePaths
 import com.google.gson.Gson
@@ -22,7 +21,6 @@ class CaptureStorage(private val context: Context) {
     private val gson: Gson = GsonBuilder().setPrettyPrinting().create()
     private val sequence = AtomicInteger(0)
     private val sensorData = SensorDataManager.getInstance()
-    private val rtkData = RtkDataManager.getInstance()
 
     fun saveCapture(
         jpegBytes: ByteArray,
@@ -78,10 +76,6 @@ class CaptureStorage(private val context: Context) {
         cameraInfo: CaptureCameraInfo? = null,
     ): CaptureMetadata {
         val snapshotValues = sensorData.buildSnapshot(captureTimeMs)
-        val rtkAvailable = rtkData.isRtkOrientationAvailable()
-        val location = resolveLocation()
-        val externalHeading = if (rtkAvailable) rtkData.latestHeadingDeg() else null
-
         return CaptureMetadata(
             captureTimeMs = captureTimeMs,
             imageFile = imageFileName,
@@ -89,17 +83,12 @@ class CaptureStorage(private val context: Context) {
             imageHeight = imageHeight,
             zoomRatio = cameraInfo?.zoom?.presetRatio ?: zoomRatio,
             camera = cameraInfo,
-            location = location,
+            location = resolveLocation(),
             imu = sensorData.buildImuExport(captureTimeMs),
-            rtk = RtkInfo(
-                available = rtkAvailable,
-                orientation = if (rtkAvailable) rtkData.filterOrientationForCapture() else emptyList(),
-                state = if (rtkAvailable) rtkData.latestHeadingState() else null,
-                headingDeg = externalHeading,
-            ),
+            rtk = RtkInfo(available = false),
             snapshot = SnapshotInfo(
                 builtinHeadingDeg = snapshotValues.builtinHeadingDeg,
-                externalHeadingDeg = externalHeading,
+                externalHeadingDeg = null,
                 pitchDeg = snapshotValues.pitchDeg,
                 stability = snapshotValues.stability,
                 magneticField = snapshotValues.magneticField,
@@ -108,7 +97,6 @@ class CaptureStorage(private val context: Context) {
     }
 
     private fun resolveLocation(): LocationInfo? {
-        rtkData.buildLocationInfo()?.let { return it }
         val gps = sensorData.getLastLocation() ?: return null
         return LocationInfo(
             latitude = gps.latitude,
