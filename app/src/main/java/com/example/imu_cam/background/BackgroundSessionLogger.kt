@@ -1,12 +1,20 @@
 package com.example.imu_cam.background
 
 import android.content.Context
+import com.example.imu_cam.ImuCamApplication
 import com.example.imu_cam.model.LocationSample
 import com.example.imu_cam.model.TimestampMatrix3
 import com.example.imu_cam.model.TimestampSensor
 import com.example.imu_cam.sensor.SensorDataManager
 import com.example.imu_cam.util.StoragePaths
 import com.google.gson.Gson
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import java.io.BufferedWriter
 import java.io.File
 import java.io.FileWriter
@@ -14,6 +22,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
+
+data class JsonlNmeaLine(
+    val t: Long,
+    val nmea: String,
+)
 
 class BackgroundSessionLogger(
     private val context: Context,
@@ -25,9 +38,11 @@ class BackgroundSessionLogger(
     private var imuWriter: BufferedWriter? = null
     private var matrixWriter: BufferedWriter? = null
     private var gpsWriter: BufferedWriter? = null
+    private var nmeaWriter: BufferedWriter? = null
 
     private val imuLineCount = AtomicLong(0)
     private val gpsLineCount = AtomicLong(0)
+    private val nmeaLineCount = AtomicLong(0)
 
     private val imuListener: (String, TimestampSensor) -> Unit = { channel, sample ->
         appendImu(channel, sample)
@@ -38,6 +53,9 @@ class BackgroundSessionLogger(
     private val locationListener: (LocationSample) -> Unit = { sample ->
         appendGps(sample)
     }
+
+    private var nmeaScope: CoroutineScope? = null
+    private var nmeaJob: Job? = null
 
     fun startSession(): File {
         stopSession()
@@ -53,16 +71,19 @@ class BackgroundSessionLogger(
         imuLineCount.set(0)
         gpsLineCount.set(0)
 
+        val app = context.applicationContext as ImuCamApplication
         val sessionInfo = BackgroundSessionInfo(
             sessionId = sessionId,
             startTimeMs = startMs,
-            rtkConnected = false,
+            rtkConnected = app.h11Connection.state.value.isConnected,
         )
         File(dir, "session.json").writeText(gson.toJson(sessionInfo))
 
         sensorData.addImuSampleListener(imuListener)
         sensorData.addRotationMatrixListener(matrixListener)
         sensorData.addLocationSampleListener(locationListener)
+
+        startNmeaListener()
 
         BackgroundRecordingPreferences.setActiveSessionDir(context, dir.absolutePath)
         return dir
@@ -73,15 +94,18 @@ class BackgroundSessionLogger(
         sensorData.removeRotationMatrixListener(matrixListener)
         sensorData.removeLocationSampleListener(locationListener)
 
+        stopNmeaListener()
+
         val dir = sessionDir
         if (dir != null) {
             runCatching {
                 val infoFile = File(dir, "session.json")
                 if (infoFile.exists()) {
                     val info = gson.fromJson(infoFile.readText(), BackgroundSessionInfo::class.java)
+                    val app = context.applicationContext as ImuCamApplication
                     val updated = info.copy(
                         endTimeMs = System.currentTimeMillis(),
-                        rtkConnected = false,
+                        rtkConnected = app.h11Connection.state.value.isConnected,
                     )
                     infoFile.writeText(gson.toJson(updated))
                 }
@@ -101,7 +125,38 @@ class BackgroundSessionLogger(
     fun currentSessionDir(): File? = sessionDir
 
     fun lineCounts(): Triple<Long, Long, Long> {
-        return Triple(imuLineCount.get(), gpsLineCount.get(), 0L)
+        return Triple(imuLineCount.get(), gpsLineCount.get(), nmeaLineCount.get())
+    }
+
+    private fun startNmeaListener() {
+        val dir = sessionDir ?: return
+        nmeaWriter = openWriter(File(dir, "raw_nmea.jsonl"))
+        nmeaLineCount.set(0)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        nmeaScope = scope
+        val app = context.applicationContext as ImuCamApplication
+        nmeaJob = scope.launch {
+            try {
+                app.h11Connection.rawNmea.collect { line ->
+                    if (!isActive) return@collect
+                    val wallTimeMs = System.currentTimeMillis()
+                    val jsonLine = gson.toJson(JsonlNmeaLine(wallTimeMs, line))
+                    writeLine(nmeaWriter, jsonLine)
+                    nmeaLineCount.incrementAndGet()
+                }
+            } catch (_: Exception) {
+                // Collection cancelled or flow completed
+            }
+        }
+    }
+
+    private fun stopNmeaListener() {
+        nmeaJob?.cancel()
+        nmeaJob = null
+        nmeaScope?.cancel()
+        nmeaScope = null
+        closeWriter(nmeaWriter)
+        nmeaWriter = null
     }
 
     private fun appendImu(channel: String, sample: TimestampSensor) {

@@ -6,7 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.imu_cam.BuildConfig
 import com.example.imu_cam.background.BackgroundRecordingController
-import com.example.imu_cam.rtk.H11RawConnection
+import com.example.imu_cam.ImuCamApplication
 import com.example.imu_cam.storage.CaptureRepository
 import com.example.imu_cam.util.StoragePaths
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +32,7 @@ data class SettingsUiState(
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = CaptureRepository(application)
-    private val h11Connection = H11RawConnection(application)
+    private val h11Connection = (application as ImuCamApplication).h11Connection
 
     private val _uiState = MutableStateFlow(
         SettingsUiState(
@@ -124,8 +124,4 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun versionName(): String = BuildConfig.VERSION_NAME
 
-    override fun onCleared() {
-        super.onCleared()
-        h11Connection.cancel()
-    }
 }

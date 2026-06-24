@@ -3,6 +3,7 @@ package com.example.imu_cam.background
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import com.example.imu_cam.ImuCamApplication
 import com.example.imu_cam.util.StoragePaths
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +34,11 @@ object BackgroundRecordingController {
     internal var sessionLogger: BackgroundSessionLogger? = null
         private set
 
+    private fun rtkConnected(): Boolean {
+        if (!::appContext.isInitialized) return false
+        return (appContext as ImuCamApplication).h11Connection.state.value.isConnected
+    }
+
     fun init(context: Context) {
         appContext = context.applicationContext
         val enabled = BackgroundRecordingPreferences.isEnabled(appContext)
@@ -40,7 +46,7 @@ object BackgroundRecordingController {
             it.copy(
                 enabled = enabled,
                 sessionPath = BackgroundRecordingPreferences.getActiveSessionDir(appContext),
-                rtkConnected = false,
+                rtkConnected = rtkConnected(),
             )
         }
         if (enabled) {
@@ -57,7 +63,7 @@ object BackgroundRecordingController {
                 it.copy(
                     enabled = true,
                     startedAtMs = System.currentTimeMillis(),
-                    rtkConnected = false,
+                    rtkConnected = rtkConnected(),
                 )
             }
         }
@@ -69,7 +75,7 @@ object BackgroundRecordingController {
         _state.update {
             BackgroundRecordingState(
                 enabled = false,
-                rtkConnected = false,
+                rtkConnected = rtkConnected(),
             )
         }
     }
@@ -81,7 +87,7 @@ object BackgroundRecordingController {
                 enabled = true,
                 sessionPath = sessionDir.absolutePath,
                 startedAtMs = it.startedAtMs ?: System.currentTimeMillis(),
-                rtkConnected = false,
+                rtkConnected = rtkConnected(),
             )
         }
     }
@@ -90,7 +96,7 @@ object BackgroundRecordingController {
         sessionLogger = null
         if (!BackgroundRecordingPreferences.isEnabled(appContext)) {
             _state.update {
-                BackgroundRecordingState(rtkConnected = false)
+                BackgroundRecordingState(rtkConnected = rtkConnected())
             }
         }
     }
@@ -104,7 +110,7 @@ object BackgroundRecordingController {
                 gpsLines = gps,
                 rtkLines = rtk,
                 sessionPath = logger.currentSessionDir()?.absolutePath ?: it.sessionPath,
-                rtkConnected = false,
+                rtkConnected = rtkConnected(),
             )
         }
     }

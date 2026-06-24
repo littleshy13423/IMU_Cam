@@ -7,7 +7,6 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
 import android.content.Context
 import android.util.Log
-import com.example.imu_cam.util.StoragePaths
 import kotlin.jvm.Volatile
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CoroutineScope
@@ -24,13 +23,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.BufferedReader
-import java.io.BufferedWriter
-import java.io.File
-import java.io.FileWriter
 import java.io.InputStreamReader
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.UUID
 
 data class RawConnectionState(
@@ -62,7 +55,6 @@ class H11RawConnection(
 
     @Volatile private var socket: BluetoothSocket? = null
     private var readJob: Job? = null
-    @Volatile private var csvWriter: BufferedWriter? = null
 
     @SuppressLint("MissingPermission")
     fun refreshPairedDevices(): List<BluetoothDevice> {
@@ -92,7 +84,6 @@ class H11RawConnection(
                         errorMessage = null,
                     )
                 }
-                openCsvLog()
                 sendInitialCommand(sppSocket)
                 startReadLoop(sppSocket)
             }.onFailure { error ->
@@ -110,7 +101,6 @@ class H11RawConnection(
     fun disconnect() {
         readJob?.cancel()
         readJob = null
-        closeCsvLog()
         runCatching { socket?.close() }
         socket = null
         _state.update { RawConnectionState() }
@@ -140,8 +130,6 @@ class H11RawConnection(
                     if (!isActive) break
                     val line = reader.readLine() ?: break
                     if (line.isEmpty()) continue
-                    val wallTimeMs = System.currentTimeMillis()
-                    writeCsvLine(wallTimeMs, line)
                     if (line.startsWith("$DEVICESN_COMMAND,")) {
                         val sn = line.removePrefix("$DEVICESN_COMMAND,").trim()
                         _state.update { it.copy(serialNumber = sn) }
@@ -161,37 +149,6 @@ class H11RawConnection(
                 _state.update { it.copy(isConnected = false) }
             }
         }
-    }
-
-    private fun openCsvLog() {
-        try {
-            val dir = StoragePaths.rawLogsDirectory(context)
-            val fileName = "nmea_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.csv"
-            csvWriter = File(dir, fileName).bufferedWriter()
-            csvWriter?.write("wall_time_ms,nmea_sentence\n")
-            Log.d(TAG, "Logging NMEA to $fileName")
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to open NMEA log: ${e.message}")
-        }
-    }
-
-    private fun closeCsvLog() {
-        try {
-            csvWriter?.close()
-        } catch (_: Exception) {}
-        csvWriter = null
-    }
-
-    private fun writeCsvLine(wallTimeMs: Long, nmeaLine: String) {
-        try {
-            csvWriter?.let { w ->
-                synchronized(w) {
-                    w.write("$wallTimeMs,$nmeaLine")
-                    w.write("\n")
-                    w.flush()
-                }
-            }
-        } catch (_: Exception) {}
     }
 
     private fun bluetoothAdapter(): BluetoothAdapter? {
