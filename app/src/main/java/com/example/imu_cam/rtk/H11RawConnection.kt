@@ -9,6 +9,7 @@ import android.content.Context
 import android.util.Log
 import com.example.imu_cam.util.StoragePaths
 import kotlin.jvm.Volatile
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
