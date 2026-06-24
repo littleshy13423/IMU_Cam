@@ -23,11 +23,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
-data class JsonlNmeaLine(
-    val t: Long,
-    val nmea: String,
-)
-
 class BackgroundSessionLogger(
     private val context: Context,
 ) {
@@ -130,7 +125,7 @@ class BackgroundSessionLogger(
 
     private fun startNmeaListener() {
         val dir = sessionDir ?: return
-        nmeaWriter = openWriter(File(dir, "raw_nmea.jsonl"))
+        nmeaWriter = openWriter(File(dir, "raw_nmea.csv"))
         nmeaLineCount.set(0)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         nmeaScope = scope
@@ -138,10 +133,11 @@ class BackgroundSessionLogger(
         nmeaJob = scope.launch {
             try {
                 app.h11Connection.rawNmea.collect { line ->
-                    if (!isActive) return@collect
-                    val wallTimeMs = System.currentTimeMillis()
-                    val jsonLine = gson.toJson(JsonlNmeaLine(wallTimeMs, line))
-                    writeLine(nmeaWriter, jsonLine)
+                    val w = nmeaWriter ?: return@collect
+                    synchronized(w) {
+                        w.write("${System.currentTimeMillis()},$line\n")
+                        w.flush()
+                    }
                     nmeaLineCount.incrementAndGet()
                 }
             } catch (_: Exception) {
