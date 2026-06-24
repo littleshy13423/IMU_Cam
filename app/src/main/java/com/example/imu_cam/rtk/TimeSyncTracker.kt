@@ -13,12 +13,17 @@ class TimeSyncTracker {
     private val validMax = 5000L
     private val minForGood = 10
 
-    private val samples = mutableListOf<Long>()
+    private val samples = java.util.Collections.synchronizedList(mutableListOf<Long>())
 
+    @Volatile
     private var currentMedian = 0L
+    @Volatile
     private var currentIqr = 0L
+    @Volatile
     private var currentQuality = Quality.STARTING
+    @Volatile
     private var lastQuality = Quality.STARTING
+    @Volatile
     private var lastFixTime = 0L
 
     private val _syncState = MutableStateFlow(SyncState(0, Quality.STARTING, 0, 0))
@@ -40,7 +45,9 @@ class TimeSyncTracker {
     )
 
     fun reset() {
-        samples.clear()
+        synchronized(samples) {
+            samples.clear()
+        }
         currentMedian = 0
         currentIqr = 0
         currentQuality = Quality.STARTING
@@ -55,23 +62,34 @@ class TimeSyncTracker {
         val clockError = wallTimeMs - gpsTimeMs - fixAgeMs
         if (clockError !in validMin..validMax) return
         lastFixTime = wallTimeMs
-        samples.add(clockError)
-        if (samples.size > maxSamples) {
-            samples.removeAt(0)
+        synchronized(samples) {
+            samples.add(clockError)
+            if (samples.size > maxSamples) {
+                samples.removeAt(0)
+            }
         }
         recompute()
     }
 
     fun heartbeat(nowMs: Long) {
         val sinceFix = nowMs - lastFixTime
-        if (samples.isEmpty()) {
+        val size = synchronized(samples) { samples.size }
+        if (size == 0) {
             Log.d(TAG, "HEARTBEAT|waiting for first GPS fix|since_start=${nowMs / 1000}s")
         } else {
-            Log.d(TAG, "HEARTBEAT|offset=${currentMedian}ms|quality=${currentQuality}|samples=${samples.size}|since_last_fix=${sinceFix / 1000}s")
+            Log.d(TAG, "HEARTBEAT|offset=${currentMedian}ms|quality=${currentQuality}|samples=${size}|since_last_fix=${sinceFix / 1000}s")
+            if (sinceFix > 30_000 && currentQuality == Quality.GOOD) {
+                currentQuality = Quality.DEGRADED
+                emitState()
+                Log.d(TAG, "QUALITY|STALE|since_last_fix=${sinceFix / 1000}s")
+            }
         }
     }
 
-    fun state(): SyncState = SyncState(currentMedian, currentQuality, currentIqr, samples.size)
+    fun state(): SyncState {
+        val size = synchronized(samples) { samples.size }
+        return SyncState(currentMedian, currentQuality, currentIqr, size)
+    }
     fun currentOffsetMs(): Long = currentMedian
     fun isReady(): Boolean = currentQuality >= Quality.GOOD
 
@@ -82,7 +100,7 @@ class TimeSyncTracker {
             currentQuality = Quality.STARTING
             return
         }
-        val sorted = samples.sorted()
+        val sorted = synchronized(samples) { samples.sorted() }
         val n = sorted.size
         currentMedian = sorted[n / 2]
         val q1 = sorted[n / 4]
@@ -104,6 +122,7 @@ class TimeSyncTracker {
     }
 
     private fun emitState() {
-        _syncState.value = SyncState(currentMedian, currentQuality, currentIqr, samples.size)
+        val size = synchronized(samples) { samples.size }
+        _syncState.value = SyncState(currentMedian, currentQuality, currentIqr, size)
     }
 }
