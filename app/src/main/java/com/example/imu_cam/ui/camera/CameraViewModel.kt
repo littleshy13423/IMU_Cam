@@ -16,7 +16,6 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.viewModelScope
 import com.example.imu_cam.camera.CameraZoomLevels
 import com.example.imu_cam.camera.CaptureCameraInfoFactory
-import com.example.imu_cam.rtk.RtkDataManager
 import com.example.imu_cam.sensor.SensorDataManager
 import com.example.imu_cam.storage.CaptureStorage
 import com.google.common.util.concurrent.ListenableFuture
@@ -49,8 +48,6 @@ data class CameraUiState(
     val stability: String = "--",
     val magneticField: String = "--",
     val builtinHeading: String = "--",
-    val externalHeading: String? = null,
-    val rtkState: String? = null,
     val zoomOptions: List<String> = CameraZoomLevels.labels(),
     val selectedZoomRatio: Float = CameraZoomLevels.ratios.first(),
     val selectedZoomLabel: String = CameraZoomLevels.label(CameraZoomLevels.ratios.first()),
@@ -63,7 +60,6 @@ data class CameraUiState(
 class CameraViewModel(application: Application) : AndroidViewModel(application) {
 
     private val sensorData = SensorDataManager.getInstance()
-    private val rtkData = RtkDataManager.getInstance()
     private val captureStorage = CaptureStorage(application)
     private val mainExecutor: Executor = ContextCompat.getMainExecutor(application)
 
@@ -330,24 +326,12 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 val stability = mapStability(sensorData.latestStability)
                 val magnetic = mapMagnetic(sensorData.latestMagneticField)
                 val builtin = sensorData.latestBuiltinHeadingDeg?.let { String.format("%.1f°", it) } ?: "--"
-                val external = if (rtkData.isRtkOrientationAvailable()) {
-                    rtkData.latestHeadingDeg()?.let { String.format("%.1f°", it) }
-                } else {
-                    null
-                }
-                val rtkState = if (rtkData.isBluetoothStarted && rtkData.latestHeadingState() != null) {
-                    mapRtkState(rtkData.latestHeadingState())
-                } else {
-                    null
-                }
                 _uiState.update {
                     it.copy(
                         pitchDeg = pitch,
                         stability = stability,
                         magneticField = magnetic,
                         builtinHeading = builtin,
-                        externalHeading = external,
-                        rtkState = rtkState,
                     )
                 }
                 delay(200)
@@ -373,13 +357,6 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         "weak" -> "偏弱"
         "strong" -> "偏强"
         else -> "--"
-    }
-
-    private fun mapRtkState(state: String?): String = when (state) {
-        "NARROW_INT" -> "固定解"
-        "NARROW_FLOAT" -> "浮点解"
-        "NONE" -> "定向无效"
-        else -> state ?: "--"
     }
 
     companion object {
