@@ -27,6 +27,7 @@ class PhoneGpsTracker(
     private val onNewFix: ((Long, Long, Long, Float) -> Unit)? = null,
 ) {
     private val TAG = "PhoneGpsTracker"
+    @Volatile
     private var fileWriter: BufferedWriter? = null
     private val fmt = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
 
@@ -41,6 +42,16 @@ class PhoneGpsTracker(
 
     fun start() {
         try {
+            val lm = appContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0L, 0f, locationListener)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Location permission not granted")
+            return
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to request location updates: ${e.message}")
+            return
+        }
+        try {
             File(logDir).mkdirs()
             val fileName = "phone_gps_${fmt.format(Date())}.csv"
             fileWriter = File(File(logDir), fileName).bufferedWriter()
@@ -49,24 +60,20 @@ class PhoneGpsTracker(
         } catch (e: Exception) {
             Log.w(TAG, "Failed to open phone GPS log: ${e.message}")
         }
-        try {
-            val lm = appContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0L, 0f, locationListener)
-        } catch (e: SecurityException) {
-            Log.w(TAG, "Location permission not granted")
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to request location updates: ${e.message}")
-        }
     }
 
     fun stop() {
         try {
             val lm = appContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
             lm.removeUpdates(locationListener)
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to remove location updates", e)
+        }
         try {
             fileWriter?.close()
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to close phone GPS log", e)
+        }
         fileWriter = null
     }
 
@@ -86,6 +93,8 @@ class PhoneGpsTracker(
             }
             Log.d(TAG, "PHONE_GPS|${loc.time}|now=${nowWall}|clock_error=${clockErrorMs}ms|acc=${acc}m")
             onNewFix?.invoke(nowWall, loc.time, fixAgeMs, acc)
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to write GPS fix log", e)
+        }
     }
 }
